@@ -4,7 +4,7 @@ What changed in each version of `@sharadox/pointer-web-library`, newest first.
 
 ## 0.5.0
 
-followPointerAngle: an element's angle toward the pointer while it is near, for glows that turn around it.
+followPointerPosition: where the pointer is relative to an element while it is near (and when the element is on screen), for glows that follow it.
 
 ## 0.4.0
 
