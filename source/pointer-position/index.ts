@@ -1,12 +1,10 @@
-import type { PointerAngleOptions } from "@sharadox/pointer-web-library/pointer-angle/type";
+import type { PointerPositionOptions } from "@sharadox/pointer-web-library/pointer-position/type";
 
 interface Followed {
   element: Element;
-  options: PointerAngleOptions;
+  options: PointerPositionOptions;
   /** On screen (or near it): only these are measured. */
   visible: boolean;
-  /** The last angle given, unwrapped so it never jumps a whole turn. */
-  angle: number;
   near: boolean;
 }
 
@@ -15,10 +13,7 @@ let pointer: { x: number; y: number } | undefined;
 let frame: number | undefined;
 let observer: IntersectionObserver | undefined;
 
-/** The angle equal to `to` nearest to `from`, so turning takes the shortest way. */
-const nearest = (from: number, to: number) => from + ((((to - from) % 360) + 540) % 360) - 180;
-
-/** Measures every element on screen once (all reads first), then gives each its angle. */
+/** Measures every element on screen once (all reads first), then gives each the pointer's position. */
 function update() {
   frame = undefined;
   const measured = [...followed]
@@ -33,13 +28,11 @@ function update() {
       ) <= entry.options.range;
     if (!near && !entry.near) continue;
     entry.near = near;
-    const target = near
-      ? (Math.atan2(pointer!.y - (bounds.top + bounds.height / 2), pointer!.x - (bounds.left + bounds.width / 2)) *
-          180) /
-        Math.PI
-      : entry.options.rest;
-    entry.angle = nearest(entry.angle, target);
-    entry.options.onAngle(entry.angle);
+    entry.options.onPosition(
+      near
+        ? { x: pointer!.x - bounds.left, y: pointer!.y - bounds.top, width: bounds.width, height: bounds.height }
+        : undefined,
+    );
   }
 }
 const schedule = () => {
@@ -59,21 +52,28 @@ const lift = (event: PointerEvent) => {
 };
 const seen = (entries: IntersectionObserverEntry[]) => {
   for (const { target, isIntersecting } of entries)
-    for (const entry of followed) if (entry.element === target) entry.visible = isIntersecting;
+    for (const entry of followed)
+      if (entry.element === target) {
+        entry.visible = isIntersecting;
+        entry.options.onVisibility?.(isIntersecting);
+      }
   schedule();
 };
 
 /**
- * Follows the pointer's direction from an element's center while the pointer is within `range` pixels of its edges,
- * calling `onAngle` with the angle in degrees (0 to the right, 90 below), and back to `rest` once it leaves (the page
- * too, or a finger lifted). The angle turns the shortest way and never jumps a whole turn, so a CSS transition on it
- * stays smooth. Every followed element shares one set of listeners and one measure per animation frame, and elements
- * off screen cost nothing. Returns the function that stops following.
+ * Follows the pointer while it is within `range` pixels of an element's edges, calling `onPosition` with where it is
+ * relative to the element's top left corner (and the element's size), then once with `undefined` when it goes away
+ * (off the page too, or a finger lifted). `onVisibility` hears when the element comes on screen or leaves it, so what
+ * it draws can pause. Every followed element shares one set of listeners and one measure per animation frame, and
+ * elements off screen cost nothing. Returns the function that stops following.
  *
  * @example
- * const stop = followPointerAngle(card, { range: 128, rest: 90, onAngle: (angle) => glow.style.setProperty("--glow-angle", `${angle}deg`) });
+ * const stop = followPointerPosition(card, {
+ *   range: 128,
+ *   onPosition: (position) => glow.style.translate = position ? `${position.x}px ${position.y}px` : "",
+ * });
  */
-export function followPointerAngle(element: Element, options: PointerAngleOptions): () => void {
+export function followPointerPosition(element: Element, options: PointerPositionOptions): () => void {
   if (followed.size === 0) {
     window.addEventListener("pointermove", move, { passive: true });
     window.addEventListener("pointerup", lift, { passive: true });
@@ -81,10 +81,12 @@ export function followPointerAngle(element: Element, options: PointerAngleOption
     window.addEventListener("scroll", schedule, { passive: true, capture: true });
     document.documentElement.addEventListener("pointerleave", leave);
   }
-  const entry: Followed = { element, options, visible: false, angle: options.rest, near: false };
+  const entry: Followed = { element, options, visible: false, near: false };
   followed.add(entry);
-  if (typeof IntersectionObserver === "undefined") entry.visible = true;
-  else (observer ??= new IntersectionObserver(seen)).observe(element);
+  if (typeof IntersectionObserver === "undefined") {
+    entry.visible = true;
+    options.onVisibility?.(true);
+  } else (observer ??= new IntersectionObserver(seen)).observe(element);
   return () => {
     followed.delete(entry);
     observer?.unobserve(element);
