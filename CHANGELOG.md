@@ -2,6 +2,10 @@
 
 What changed in each version of `@sharadox/pointer-web-library`, newest first.
 
+## 0.5.1
+
+Uses web-library 0.12.1-development.75, so the Luis Pires Decor sites install one copy of it.
+
 ## 0.5.0
 
 followPointerPosition: where the pointer is relative to an element while it is near (and when the element is on screen), for glows that follow it.
